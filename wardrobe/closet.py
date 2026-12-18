@@ -81,8 +81,18 @@ class Wardrobe:
     They were set from a first test and will be tuned on Pranav's own clothes.
     """
 
-    def __init__(self, folder: str | Path, match_threshold: float = 0.88, maybe_threshold: float = 0.80):
+    def __init__(
+        self,
+        folder: str | Path,
+        match_threshold: float = 0.88,
+        maybe_threshold: float = 0.80,
+        keep_thumbnails: bool = False,
+    ):
+        # Privacy: by default we keep only fingerprints and text (no pictures).
+        # keep_thumbnails=True also saves a small cut-out of the garment alone
+        # (background painted gray, no face or body).
         self.folder = Path(folder)
+        self.keep_thumbnails = keep_thumbnails
         self.match_threshold = match_threshold
         self.maybe_threshold = maybe_threshold
         self.items: list[SavedItem] = []
@@ -146,7 +156,8 @@ class Wardrobe:
             brand=brand,
             source=getattr(detected, "source", "camera"),
         )
-        if detected.crop is not None:
+        if self.keep_thumbnails and detected.crop is not None:
+            detected.crop.thumbnail((256, 256))
             thumbs = self.folder / "thumbnails"
             thumbs.mkdir(parents=True, exist_ok=True)
             item.thumbnail = f"thumbnails/{item.id}.jpg"

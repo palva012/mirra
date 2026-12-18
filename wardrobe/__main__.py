@@ -4,6 +4,7 @@
     python -m wardrobe scan video.mp4 --add        same, and save new items
     python -m wardrobe add jacket.jpg --name "navy bomber"   save a single item photo
     python -m wardrobe list                        show saved items
+    python -m wardrobe download-models             one-time model download (then fully offline)
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from .pipeline import analyze, scan
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="python -m wardrobe", description="Mirra wardrobe recognition")
     p.add_argument("--wardrobe", default="my_wardrobe", help="folder where the wardrobe is saved")
+    p.add_argument("--keep-thumbnails", action="store_true",
+                   help="also save a small picture of each garment (off by default for privacy)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("scan", help="find clothes in photos/videos and match them")
@@ -38,11 +41,17 @@ def main(argv=None) -> None:
     z.add_argument("--region", choices=["US", "UK", "EU", "IN"])
 
     sub.add_parser("list", help="list saved items")
+    sub.add_parser("download-models", help="one-time download of the AI models (the only online step)")
     r = sub.add_parser("remove", help="delete a saved item")
     r.add_argument("item", help="item id or name")
 
     args = p.parse_args(argv)
-    closet = Wardrobe(args.wardrobe)
+    if args.cmd == "download-models":
+        from .models import download_models
+
+        download_models()
+        return
+    closet = Wardrobe(args.wardrobe, keep_thumbnails=args.keep_thumbnails)
 
     if args.cmd == "scan":
         for path in args.paths:

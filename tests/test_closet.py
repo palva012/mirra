@@ -18,7 +18,7 @@ def rand_vec(seed):
 
 
 def test_new_then_match(tmp_path):
-    closet = Wardrobe(tmp_path)
+    closet = Wardrobe(tmp_path, keep_thumbnails=True)
     base = rand_vec(1)
     first = closet.match(fake_item(base))
     assert first.status == "new"
@@ -97,3 +97,22 @@ def test_size_and_style_saved(tmp_path):
     assert item.size["region"] == "UK" and item.brand == "Zara"
     closet.set_attribute(item.id, "fit", "regular fit")
     assert Wardrobe(tmp_path).get(item.id).attributes["fit"] == "regular fit"
+
+
+def test_no_pictures_by_default(tmp_path):
+    closet = Wardrobe(tmp_path)
+    item = closet.add(fake_item(rand_vec(10)))
+    assert item.thumbnail is None
+    assert not (tmp_path / "thumbnails").exists()
+
+
+def test_models_never_go_online_without_download(tmp_path, monkeypatch):
+    import pytest
+    from wardrobe import models
+
+    monkeypatch.setattr(models, "MODELS_DIR", tmp_path)
+    with pytest.raises(FileNotFoundError):
+        models._offline(models.CLIP_ID)
+    import os
+    assert os.environ["HF_HUB_OFFLINE"] == "1"
+    assert os.environ["HF_HUB_DISABLE_TELEMETRY"] == "1"
