@@ -1,0 +1,8 @@
+# Wardrobe recognition. Colab already has torch; elsewhere install it first
+# (CPU-only: pip install torch --index-url https://download.pytorch.org/whl/cpu).
+torch
+transformers>=4.40
+pillow
+numpy
+opencv-python-headless
+pytest
