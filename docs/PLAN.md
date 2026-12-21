@@ -37,7 +37,7 @@ Mirra lives in people's homes, so privacy and security come first (Pranav, 2026-
 - **Size:** the camera can't read it, so the user types it when adding (S/M/L, numeric, US/UK/EU/IN). We store what they typed plus a region-neutral value (letter size for tops, waist inches for pants, EU size for shoes).
 - **Next:** snap the brand/care label and read size, brand and fabric from it automatically (on-device text reading), with typing as the fallback.
 - **Models (all open, run locally):** person finder DETR (`facebook/detr-resnet-50`, Apache-2.0), clothes segmenter SegFormer (`mattmdjaga/segformer_b2_clothes`, MIT, but trained on the research-only ATR dataset: must retrain on commercially licensed data or swap before selling), fingerprints CLIP (`openai/clip-vit-base-patch32`, MIT).
-- **Known limits:** a jacket worn over a t-shirt counts as one "top" (the segmenter has one upper-body class). Match thresholds are first guesses, to be tuned on Pranav's clothes.
+- **Known limits:** a jacket worn over a t-shirt counts as one "top" (the segmenter has one upper-body class). First test (40 public fashion photos, 2026-12-21): runs about 2 s per photo on a plain cloud CPU. With general-purpose CLIP fingerprints, a 0.92 threshold catches ~87% of repeat sightings and wrongly matches ~2% of look-alike items (plain black shoes, black leggings); a "maybe, please confirm" band (0.86-0.92) covers the gap. Style guesses are rough (about 50% confident on average). Next upgrade: a fashion-trained fingerprint model (e.g. Marqo-FashionSigLIP, Apache-2.0) and tuning on Pranav's own clothes.
 
 ## Build order
 1. **Wardrobe recognition:** from camera/video, detect clothing items, fingerprint them, match to saved items, prompt to add new ones. (Phone videos as input.)

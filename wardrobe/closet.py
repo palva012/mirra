@@ -78,14 +78,16 @@ class Wardrobe:
     """A small saved wardrobe on disk.
 
     Thresholds are cosine similarities between fingerprints (1.0 = identical).
-    They were set from a first test and will be tuned on Pranav's own clothes.
+    Set from a test on 40 public fashion photos (2026-12-21): at 0.92 about 87% of
+    repeat sightings match and about 2% of different-but-similar items are
+    wrongly matched. Will be re-tuned on Pranav's own clothes.
     """
 
     def __init__(
         self,
         folder: str | Path,
-        match_threshold: float = 0.88,
-        maybe_threshold: float = 0.80,
+        match_threshold: float = 0.92,
+        maybe_threshold: float = 0.86,
         keep_thumbnails: bool = False,
     ):
         # Privacy: by default we keep only fingerprints and text (no pictures).
