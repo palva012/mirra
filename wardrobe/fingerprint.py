@@ -1,9 +1,10 @@
-"""Step 3: turn a clothing item into a fingerprint (a list of 512 numbers).
+"""Step 3: turn a clothing item into a fingerprint (a list of 768 numbers).
 
-We use CLIP, a model that has seen hundreds of millions of image/caption
-pairs. Two photos of the same jacket give fingerprints that point in nearly
+We use a fashion-trained image/text model (Marqo FashionSigLIP, a cousin of
+CLIP trained on millions of clothing product photos).
+Two photos of the same jacket give fingerprints that point in nearly
 the same direction, so comparing fingerprints tells us if items match.
-CLIP can also compare an image to text, which we use to guess the item type
+It can also compare an image to text, which we use to guess the item type
 ("jacket" vs "t-shirt").
 """
 
@@ -16,7 +17,7 @@ from PIL import Image
 
 from . import models
 
-# Finer item types CLIP picks between, per segmenter category.
+# Finer item types the model picks between, per segmenter category.
 SUBTYPES = {
     "top": ["t-shirt", "button-up shirt", "blouse", "polo shirt", "sweater", "hoodie", "jacket", "coat", "blazer", "tank top"],
     "pants": ["jeans", "trousers", "chinos", "shorts", "sweatpants", "leggings"],
@@ -32,7 +33,7 @@ SUBTYPES = {
              "shorts", "dress", "skirt", "sneakers", "boots", "hat", "bag", "scarf"],
 }
 
-# Style details CLIP picks between, per category. Each value is tried in a
+# Style details the model picks between, per category. Each value is tried in a
 # caption like "a photo of a slim fit t-shirt" and the best caption wins.
 # These are guesses from the picture; the user can correct them.
 ATTRIBUTES = {
@@ -64,7 +65,7 @@ ATTRIBUTES = {
     },
 }
 
-# Map a CLIP-picked subtype back to a broad category (used for flat item photos).
+# Map a model-picked subtype back to a broad category (used for flat item photos).
 SUBTYPE_TO_CATEGORY = {
     s: cat for cat, subs in SUBTYPES.items() if cat != "item" for s in subs
 }
@@ -83,7 +84,7 @@ def cut_out(image: Image.Image, mask: np.ndarray, background=(128, 128, 128), ma
 def context_crop(image: Image.Image, mask: np.ndarray, margin: float = 0.08) -> Image.Image:
     """Crop around the item but keep the real photo (no grey paint).
 
-    CLIP judges type and style (sleeves, shoe kind) better on a natural
+    The model judges type and style (sleeves, shoe kind) better on a natural
     picture; the grey cut-out is only used for the fingerprint.
     """
     ys, xs = np.nonzero(mask)
@@ -102,19 +103,14 @@ def _normalize(v: np.ndarray) -> np.ndarray:
     return v / np.linalg.norm(v, axis=-1, keepdims=True).clip(1e-8)
 
 
-def _features(output) -> "torch.Tensor":
-    # transformers v4 returns a tensor, some v5 builds return an output object.
-    return output if hasattr(output, "shape") else output.pooler_output
-
-
 def embed_images(images: list[Image.Image]) -> np.ndarray:
     """Fingerprint for each image, as rows of unit length."""
     import torch
 
-    processor, model = models.clip()
-    inputs = processor(images=images, return_tensors="pt").to(models.device())
+    preprocess, _, model = models.fashion()
+    batch = torch.stack([preprocess(im.convert("RGB")) for im in images]).to(models.device())
     with torch.no_grad():
-        feats = _features(model.get_image_features(**inputs))
+        feats = model.encode_image(batch)
     return _normalize(feats.float().cpu().numpy())
 
 
@@ -122,10 +118,9 @@ def embed_images(images: list[Image.Image]) -> np.ndarray:
 def _embed_texts(texts: tuple[str, ...]) -> np.ndarray:
     import torch
 
-    processor, model = models.clip()
-    inputs = processor(text=list(texts), return_tensors="pt", padding=True).to(models.device())
+    _, tokenizer, model = models.fashion()
     with torch.no_grad():
-        feats = _features(model.get_text_features(**inputs))
+        feats = model.encode_text(tokenizer(list(texts)).to(models.device()))
     return _normalize(feats.float().cpu().numpy())
 
 

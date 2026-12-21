@@ -14,7 +14,7 @@ def fake_item(vec, category="top", rgb=(25, 35, 75), subtype="jacket"):
 
 
 def rand_vec(seed):
-    return np.random.default_rng(seed).normal(size=512)
+    return np.random.default_rng(seed).normal(size=768)
 
 
 def test_new_then_match(tmp_path):
@@ -112,7 +112,7 @@ def test_models_never_go_online_without_download(tmp_path, monkeypatch):
 
     monkeypatch.setattr(models, "MODELS_DIR", tmp_path)
     with pytest.raises(FileNotFoundError):
-        models._offline(models.CLIP_ID)
+        models._offline(models.FASHION_ID)
     import os
     assert os.environ["HF_HUB_OFFLINE"] == "1"
     assert os.environ["HF_HUB_DISABLE_TELEMETRY"] == "1"

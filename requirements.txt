@@ -4,6 +4,7 @@ torch
 transformers>=4.40
 timm  # needed by the person detector (Apache-2.0)
 huggingface_hub
+open_clip_torch  # runs the fashion model (MIT)
 pillow
 numpy
 opencv-python-headless

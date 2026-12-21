@@ -26,6 +26,7 @@ from .sizes import parse_size
 if TYPE_CHECKING:
     from .pipeline import DetectedItem
 
+FINGERPRINT_MODEL = "Marqo/marqo-fashionSigLIP"  # fingerprints from different models can't be compared
 MAX_VIEWS = 10  # fingerprints kept per item (different angles / days)
 
 
@@ -80,16 +81,16 @@ class Wardrobe:
     """A small saved wardrobe on disk.
 
     Thresholds are cosine similarities between fingerprints (1.0 = identical).
-    Set from a test on 40 public fashion photos (2026-12-21): at 0.92 about 87% of
-    repeat sightings match and about 2% of different-but-similar items are
-    wrongly matched. Will be re-tuned on Pranav's own clothes.
+    Set from a test on 40 public fashion photos (2026-12-21): at 0.88 about 91% of
+    repeat sightings match and about 1.6% of different-but-similar items are
+    wrongly matched; 0.82-0.88 asks the user to confirm. Will be re-tuned on Pranav's own clothes.
     """
 
     def __init__(
         self,
         folder: str | Path,
-        match_threshold: float = 0.92,
-        maybe_threshold: float = 0.86,
+        match_threshold: float = 0.88,
+        maybe_threshold: float = 0.82,
         keep_thumbnails: bool = False,
     ):
         # Privacy: by default we keep only fingerprints and text (no pictures).
@@ -106,11 +107,16 @@ class Wardrobe:
     # ---------- storage ----------
     def load(self) -> None:
         data = json.loads((self.folder / "wardrobe.json").read_text())
+        if data.get("fingerprint_model", FINGERPRINT_MODEL) != FINGERPRINT_MODEL:
+            raise ValueError(
+                f"This wardrobe was saved with {data['fingerprint_model']} fingerprints; "
+                f"the code now uses {FINGERPRINT_MODEL}. Re-add the items to a new wardrobe folder."
+            )
         self.items = [SavedItem(**{**d, "rgb": tuple(d["rgb"])}) for d in data["items"]]
 
     def save(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
-        data = {"version": 1, "items": [asdict(i) for i in self.items]}
+        data = {"version": 1, "fingerprint_model": FINGERPRINT_MODEL, "items": [asdict(i) for i in self.items]}
         (self.folder / "wardrobe.json").write_text(json.dumps(data, indent=1))
 
     def get(self, item_id: str) -> SavedItem:
@@ -194,11 +200,14 @@ class Wardrobe:
         query = np.atleast_2d(detected.embedding).mean(0)
         query = query / max(np.linalg.norm(query), 1e-8)
         sim = float((item.view_matrix() @ query).max())
-        # Small penalty if the colours are clearly different (CLIP is a bit
+        # Small penalty if the colours are clearly different (the model is a bit
         # colour-blind under odd lighting; the pixel colour is a second opinion).
         color_gap = float(np.linalg.norm(_to_lab(np.array([item.rgb])) - _to_lab(np.array([detected.rgb]))))
         if color_gap > 35:
             sim -= 0.05
+        # And if the type disagrees (jeans vs trousers), lean towards asking.
+        if item.subtype != detected.subtype:
+            sim -= 0.03
         return sim
 
     def match(self, detected: "DetectedItem") -> MatchResult:

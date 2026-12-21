@@ -8,7 +8,10 @@ All three models are open and come from Hugging Face. Licenses:
   It was fine-tuned on the ATR human-parsing dataset, which was released for
   research. Fine for prototyping. Before selling a product we should retrain
   on commercially licensed data or swap the model (see docs/PLAN.md).
-- Fingerprint model: openai/clip-vit-base-patch32, MIT.
+- Fingerprint model: Marqo/marqo-fashionSigLIP, Apache-2.0. A SigLIP image/text
+  model fine-tuned on fashion product data. It replaced openai/clip-vit-base-patch32
+  after testing: it names jeans, sneakers and shirts correctly where CLIP
+  didn't, and wrongly matches look-alike items about 5x less often.
 
 Privacy: the models are downloaded ONCE into a local folder
 (`python -m wardrobe download-models`). After that every model loads from that
@@ -29,8 +32,8 @@ os.environ.setdefault("DO_NOT_TRACK", "1")
 
 DETECTOR_ID = "facebook/detr-resnet-50"
 SEGMENTER_ID = "mattmdjaga/segformer_b2_clothes"
-CLIP_ID = "openai/clip-vit-base-patch32"
-ALL_MODELS = [DETECTOR_ID, SEGMENTER_ID, CLIP_ID]
+FASHION_ID = "Marqo/marqo-fashionSigLIP"
+ALL_MODELS = [DETECTOR_ID, SEGMENTER_ID, FASHION_ID]
 
 MODELS_DIR = Path(os.environ.get("MIRRA_MODELS_DIR", Path.home() / ".mirra" / "models"))
 
@@ -46,8 +49,12 @@ def download_models() -> None:
     for model_id in ALL_MODELS:
         target = local_path(model_id)
         print(f"downloading {model_id} -> {target}")
-        snapshot_download(model_id, local_dir=target,
-                          allow_patterns=["*.json", "*.txt", "*.safetensors", "*.bin", "*.model"])
+        if model_id == FASHION_ID:
+            patterns = ["open_clip_config.json", "open_clip_model.safetensors", "tokenizer*",
+                        "special_tokens_map.json", "spiece.model"]
+        else:
+            patterns = ["*.json", "*.txt", "*.safetensors", "*.model"]
+        snapshot_download(model_id, local_dir=target, allow_patterns=patterns)
     print("done. From now on the models load offline.")
 
 
@@ -95,10 +102,19 @@ def segmenter():
 
 
 @lru_cache(maxsize=1)
-def clip():
-    from transformers import CLIPModel, CLIPProcessor
+def fashion():
+    """Returns (preprocess, tokenizer, model) for the fashion image/text model."""
+    import json
 
-    path = _offline(CLIP_ID)
-    processor = CLIPProcessor.from_pretrained(path, local_files_only=True)
-    model = CLIPModel.from_pretrained(path, local_files_only=True).to(device()).eval()
-    return processor, model
+    import open_clip
+
+    path = _offline(FASHION_ID)
+    # Point the tokenizer at the local copy so nothing is fetched online.
+    cfg_file = Path(path) / "open_clip_config.json"
+    cfg = json.loads(cfg_file.read_text())
+    if cfg["model_cfg"]["text_cfg"].get("hf_tokenizer_name") != path:
+        cfg["model_cfg"]["text_cfg"]["hf_tokenizer_name"] = path
+        cfg_file.write_text(json.dumps(cfg, indent=2))
+    model, _, preprocess = open_clip.create_model_and_transforms(f"local-dir:{path}")
+    tokenizer = open_clip.get_tokenizer(f"local-dir:{path}")
+    return preprocess, tokenizer, model.to(device()).eval()
