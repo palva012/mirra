@@ -27,13 +27,12 @@ CLASS_TO_CATEGORY = {
     17: "scarf",
 }
 CATEGORIES = sorted(set(CLASS_TO_CATEGORY.values()))
+ARM_SKIN = [14, 15]
+LEG_SKIN = [12, 13]
 
 
-def segment_clothes(image: Image.Image, min_fraction: float = 0.005) -> dict[str, np.ndarray]:
-    """Return {category: True/False mask} for each clothing item in the image.
-
-    Items covering less than `min_fraction` of the picture are dropped as noise.
-    """
+def parse(image: Image.Image) -> np.ndarray:
+    """Label every pixel with a class number (see CLASS_TO_CATEGORY, ARM_SKIN, LEG_SKIN)."""
     import torch
 
     processor, model = models.segmenter()
@@ -43,26 +42,50 @@ def segment_clothes(image: Image.Image, min_fraction: float = 0.005) -> dict[str
     logits = torch.nn.functional.interpolate(
         logits, size=(image.height, image.width), mode="bilinear", align_corners=False
     )
-    labels = logits.argmax(dim=1)[0].cpu().numpy()
+    return logits.argmax(dim=1)[0].cpu().numpy()
 
+
+def clothing_masks(labels: np.ndarray, min_fraction: float = 0.005) -> dict[str, np.ndarray]:
+    """{category: True/False mask} for each clothing item. Tiny bits are dropped as noise."""
     masks: dict[str, np.ndarray] = {}
     for class_id, category in CLASS_TO_CATEGORY.items():
         mask = labels == class_id
-        if category in masks:
-            masks[category] |= mask
-        else:
-            masks[category] = mask
+        masks[category] = masks[category] | mask if category in masks else mask
     min_pixels = min_fraction * labels.size
     return {c: m for c, m in masks.items() if m.sum() >= min_pixels}
 
 
-def person_mask(image: Image.Image) -> np.ndarray:
-    """Everything that isn't background (used to tell if a photo shows a person)."""
-    import torch
+def segment_clothes(image: Image.Image, min_fraction: float = 0.005) -> dict[str, np.ndarray]:
+    return clothing_masks(parse(image), min_fraction)
 
-    processor, model = models.segmenter()
-    inputs = processor(images=image, return_tensors="pt").to(models.device())
-    with torch.no_grad():
-        logits = model(**inputs).logits
-    labels = logits.argmax(dim=1)[0].cpu().numpy()
-    return labels != 0
+
+def sleeve_length(labels: np.ndarray) -> tuple[str, float] | None:
+    """Measure sleeves instead of guessing: how much bare arm shows next to the top.
+
+    Long sleeves cover the arms, so almost no arm skin is visible. Returns
+    (answer, confidence) or None if there is no top or the arms are hidden.
+    """
+    top = (labels == 4).sum()
+    arms = np.isin(labels, ARM_SKIN).sum()
+    if top == 0 or top + arms < 500:
+        return None
+    ratio = arms / (top + arms)
+    if ratio < 0.10:
+        return "long sleeve", 0.9
+    if ratio < 0.30:
+        return ("three-quarter sleeve", 0.6) if ratio < 0.16 else ("short sleeve", 0.8)
+    return "sleeveless", 0.7
+
+
+def leg_length(labels: np.ndarray) -> tuple[str, float] | None:
+    """Shorts vs cropped vs full-length, from how much bare leg shows below the pants."""
+    pants = (labels == 6).sum()
+    legs = np.isin(labels, LEG_SKIN).sum()
+    if pants == 0:
+        return None
+    ratio = legs / (pants + legs)
+    if ratio < 0.06:
+        return "full length", 0.85
+    if ratio < 0.30:
+        return "cropped", 0.7
+    return "shorts", 0.85

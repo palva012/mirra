@@ -25,8 +25,14 @@ NAMED_COLORS = {
     "teal": (30, 120, 125),
     "light blue": (140, 180, 220),
     "blue": (40, 90, 180),
+    "royal blue": (30, 80, 200),
+    "sky blue": (110, 170, 230),
+    "lavender": (180, 160, 220),
+    "mustard": (200, 160, 40),
+    "khaki": (190, 175, 130),
+    "coral": (240, 120, 100),
+    "off-white": (235, 230, 220),
     "navy": (25, 35, 75),
-    "denim": (70, 95, 135),
     "purple": (110, 60, 140),
 }
 
@@ -62,7 +68,11 @@ def dominant_rgb(pixels: np.ndarray) -> tuple[int, int, int]:
         assign = np.argmin(((lab[:, None] - centers[None]) ** 2).sum(-1), axis=1)
         centers = np.array([lab[assign == i].mean(0) if (assign == i).any() else centers[i] for i in range(k)])
     biggest = np.bincount(assign, minlength=k).argmax()
-    return tuple(int(v) for v in np.median(pixels[assign == biggest], axis=0))
+    # Folds and shadows make fabric look darker than it is, so use the
+    # better-lit half of the main cluster.
+    cluster, light = pixels[assign == biggest], lab[assign == biggest, 0]
+    lit = cluster[light >= np.median(light)]
+    return tuple(int(v) for v in np.median(lit, axis=0))
 
 
 def color_name(rgb: tuple[int, int, int]) -> str:

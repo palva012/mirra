@@ -18,7 +18,7 @@ from . import models
 
 # Finer item types CLIP picks between, per segmenter category.
 SUBTYPES = {
-    "top": ["t-shirt", "shirt", "polo shirt", "sweater", "hoodie", "jacket", "coat", "blazer", "tank top"],
+    "top": ["t-shirt", "button-up shirt", "blouse", "polo shirt", "sweater", "hoodie", "jacket", "coat", "blazer", "tank top"],
     "pants": ["jeans", "trousers", "chinos", "shorts", "sweatpants", "leggings"],
     "shoes": ["sneakers", "boots", "dress shoes", "sandals", "heels"],
     "dress": ["dress"],
@@ -28,7 +28,7 @@ SUBTYPES = {
     "scarf": ["scarf"],
     "belt": ["belt"],
     "sunglasses": ["sunglasses"],
-    "item": ["t-shirt", "shirt", "sweater", "hoodie", "jacket", "coat", "jeans", "trousers",
+    "item": ["t-shirt", "button-up shirt", "sweater", "hoodie", "jacket", "coat", "jeans", "trousers",
              "shorts", "dress", "skirt", "sneakers", "boots", "hat", "bag", "scarf"],
 }
 
@@ -37,7 +37,7 @@ SUBTYPES = {
 # These are guesses from the picture; the user can correct them.
 ATTRIBUTES = {
     "top": {
-        "fit": ["slim fit", "regular fit", "oversized", "cropped"],
+        "fit": ["slim fit", "regular fit", "oversized"],
         "sleeve": ["short sleeve", "long sleeve", "sleeveless"],
         "neckline": ["crew neck", "v-neck", "collared", "hooded", "turtleneck"],
         "pattern": ["solid", "striped", "checked", "printed graphic", "floral"],
@@ -80,6 +80,24 @@ def cut_out(image: Image.Image, mask: np.ndarray, background=(128, 128, 128), ma
     return Image.fromarray(pixels)
 
 
+def context_crop(image: Image.Image, mask: np.ndarray, margin: float = 0.08) -> Image.Image:
+    """Crop around the item but keep the real photo (no grey paint).
+
+    CLIP judges type and style (sleeves, shoe kind) better on a natural
+    picture; the grey cut-out is only used for the fingerprint.
+    """
+    ys, xs = np.nonzero(mask)
+    h, w = mask.shape
+    dy, dx = int((ys.max() - ys.min()) * margin) + 4, int((xs.max() - xs.min()) * margin) + 4
+    return image.crop((max(0, xs.min() - dx), max(0, ys.min() - dy), min(w, xs.max() + dx), min(h, ys.max() + dy)))
+
+
+def _caption(thing: str) -> str:
+    """'a photo of a jacket' but 'a photo of jeans' (no 'a' before plurals)."""
+    plural = thing.endswith("s") and not thing.endswith("ss")
+    return f"a photo of {thing}" if plural else f"a photo of a {thing}"
+
+
 def _normalize(v: np.ndarray) -> np.ndarray:
     return v / np.linalg.norm(v, axis=-1, keepdims=True).clip(1e-8)
 
@@ -116,7 +134,7 @@ def guess_subtype(embedding: np.ndarray, category: str) -> tuple[str, float]:
     options = SUBTYPES.get(category, [category])
     if len(options) == 1:
         return options[0], 1.0
-    texts = _embed_texts(tuple(f"a photo of a {o}" for o in options))
+    texts = _embed_texts(tuple(_caption(o) for o in options))
     logits = 100.0 * texts @ embedding
     probs = np.exp(logits - logits.max())
     probs /= probs.sum()
@@ -128,7 +146,7 @@ def guess_attributes(embedding: np.ndarray, category: str, subtype: str) -> dict
     """Guess style details, e.g. {"fit": ("slim fit", 0.62), "sleeve": ...}."""
     out = {}
     for attr, options in ATTRIBUTES.get(category, {}).items():
-        texts = _embed_texts(tuple(f"a photo of a {o} {subtype}" for o in options))
+        texts = _embed_texts(tuple(_caption(f"{o} {subtype}") for o in options))
         logits = 100.0 * texts @ embedding
         probs = np.exp(logits - logits.max())
         probs /= probs.sum()

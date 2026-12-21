@@ -57,18 +57,29 @@ def analyze_image(source, mode: str = "auto") -> list[DetectedItem]:
 
 
 def _analyze_worn(person: Image.Image) -> list[DetectedItem]:
-    masks = segment.segment_clothes(person)
+    labels = segment.parse(person)
+    masks = segment.clothing_masks(labels)
     if not masks:
         return []
     pixels = np.asarray(person)
     cats = list(masks)
-    crops = [fingerprint.cut_out(person, masks[c]) for c in cats]
-    embeddings = fingerprint.embed_images(crops)
+    cutouts = [fingerprint.cut_out(person, masks[c]) for c in cats]
+    contexts = [fingerprint.context_crop(person, masks[c]) for c in cats]
+    embeddings = fingerprint.embed_images(cutouts)  # fingerprint: item only, for matching
+    context_embs = fingerprint.embed_images(contexts)  # real photo crop, for type/style guesses
+    measured = {"sleeve": segment.sleeve_length(labels), "length": segment.leg_length(labels)}
     items = []
-    for cat, crop, emb in zip(cats, crops, embeddings):
+    for cat, crop, emb, ctx in zip(cats, cutouts, embeddings, context_embs):
         rgb = colors.dominant_rgb(pixels[masks[cat]])
-        subtype, conf = fingerprint.guess_subtype(emb, cat)
-        attrs = fingerprint.guess_attributes(emb, cat, subtype)
+        subtype, conf = fingerprint.guess_subtype(ctx, cat)
+        attrs = fingerprint.guess_attributes(ctx, cat, subtype)
+        # Replace guesses with measurements where we have them.
+        if cat == "top" and measured["sleeve"]:
+            attrs["sleeve"] = measured["sleeve"]
+        if cat == "pants" and measured["length"]:
+            attrs["length"] = measured["length"]
+            if measured["length"][0] == "shorts":
+                subtype = "shorts"
         items.append(
             DetectedItem(cat, subtype, conf, colors.color_name(rgb), rgb, emb, crop, int(masks[cat].sum()),
                          attributes=attrs)
