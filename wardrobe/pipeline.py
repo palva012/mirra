@@ -135,7 +135,7 @@ def scan(path: str | Path, wardrobe: Wardrobe, auto_add: bool = False, mode: str
         for r in results:
             if r.status == "new":
                 r.item = wardrobe.add(r.detected)
-                r.score = 1.0
+                r.status, r.score = "added", 1.0
             elif r.status == "match":
                 wardrobe.record_sighting(r.item, r.detected)
     return results

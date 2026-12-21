@@ -57,7 +57,7 @@ class SavedItem:
 
 @dataclass
 class MatchResult:
-    status: str  # "match" (seen before), "maybe" (ask the user) or "new"
+    status: str  # "match" (seen before), "maybe" (ask the user), "new", or "added" (new and saved)
     detected: "DetectedItem"
     item: SavedItem | None = None
     score: float = 0.0
@@ -68,6 +68,8 @@ class MatchResult:
         what = f"{d.color} {fit[0] + ' ' if fit else ''}{d.subtype}"
         if self.status == "match":
             return f"{what}: matches '{self.item.name}' (score {self.score:.2f}), worn again"
+        if self.status == "added":
+            return f"{what}: new item, saved as '{self.item.name}'"
         if self.status == "maybe":
             return f"{what}: might be '{self.item.name}' (score {self.score:.2f}), please confirm"
         best = f", closest was '{self.item.name}' at {self.score:.2f}" if self.item else ""
